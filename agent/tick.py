@@ -1,6 +1,7 @@
 """Запускается каждые 15 минут: читает нажатия кнопок в Telegram
 и публикует одобренные посты, когда наступило их время.
 Запуск: python -m agent.tick"""
+import os
 from datetime import datetime
 
 from . import config, content, instagram, state as st, telegram
@@ -160,12 +161,30 @@ def publish_due(state: dict) -> None:
                 content.send_for_review(state, pid)
 
 
+def weekly_plan(state: dict) -> None:
+    """Раз в неделю (по умолчанию в понедельник после 8:00 по Астане) сам готовит контент."""
+    now = st.local_now()
+    day, hour = int(os.getenv("PLAN_DAY", "0")), int(os.getenv("PLAN_HOUR", "8"))
+    week = now.strftime("%G-W%V")
+    if "last_auto_week" not in state:
+        state["last_auto_week"] = week  # первый запуск: текущую неделю не трогаем, контент уже есть
+        return
+    if now.weekday() != day or now.hour < hour or state.get("last_auto_week") == week:
+        return
+    state["last_auto_week"] = week
+    try:
+        content.generate_week(state)
+    except Exception as e:
+        telegram.send_text(f"⚠️ Не получилось подготовить контент на неделю: {e}\nНапиши /plan, чтобы попробовать ещё раз.")
+
+
 def main():
     state = st.load()
     for p in state["posts"].values():
         p.pop("fresh", None)  # прошлый запуск уже загрузил картинки на GitHub
     try:
         handle_updates(state)
+        weekly_plan(state)
         publish_due(state)
     finally:
         st.save(state)
