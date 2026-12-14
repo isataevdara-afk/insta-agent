@@ -1,0 +1,89 @@
+"""Публикация в Instagram через официальный API (вход через Instagram,
+профессиональный аккаунт «Автор» или «Бизнес»)."""
+import time
+
+import requests
+
+from . import config
+
+
+def _url(path: str) -> str:
+    return f"https://{config.IG_API_HOST}/{config.IG_API_VERSION}/{path}"
+
+
+def _req(method: str, path: str, **params):
+    params["access_token"] = config.IG_ACCESS_TOKEN
+    r = requests.request(method, _url(path), params=params if method == "GET" else None,
+                         data=params if method == "POST" else None, timeout=120)
+    data = r.json()
+    if "error" in data:
+        raise RuntimeError(f"Instagram API: {data['error'].get('message')}")
+    return data
+
+
+def user_id() -> str:
+    if config.IG_USER_ID:
+        return config.IG_USER_ID
+    return _req("GET", "me", fields="user_id,username")["user_id"]
+
+
+def _wait_ready(container_id: str, timeout_s: int = 300):
+    start = time.time()
+    while time.time() - start < timeout_s:
+        status = _req("GET", container_id, fields="status_code").get("status_code")
+        if status == "FINISHED":
+            return
+        if status in ("ERROR", "EXPIRED"):
+            raise RuntimeError(f"Контейнер {container_id}: {status}")
+        time.sleep(5)
+    raise RuntimeError("Instagram слишком долго обрабатывает медиа")
+
+
+def publish_carousel(image_urls: list[str], caption: str) -> str:
+    """Публикует карусель (2–10 JPEG по публичным ссылкам). Возвращает id поста."""
+    if config.DRY_RUN:
+        print(f"[DRY_RUN instagram] карусель из {len(image_urls)} фото:\n{caption[:200]}")
+        return "dry-run"
+    uid = user_id()
+    children = []
+    for u in image_urls[:10]:
+        c = _req("POST", f"{uid}/media", image_url=u, is_carousel_item="true")
+        children.append(c["id"])
+    for c in children:
+        _wait_ready(c)
+    container = _req("POST", f"{uid}/media", media_type="CAROUSEL",
+                     children=",".join(children), caption=caption)
+    _wait_ready(container["id"])
+    return _req("POST", f"{uid}/media_publish", creation_id=container["id"])["id"]
+
+
+def refresh_token() -> str:
+    """Продлевает долгоживущий токен ещё на 60 дней, возвращает новый."""
+    r = requests.get("https://graph.instagram.com/refresh_access_token",
+                     params={"grant_type": "ig_refresh_token",
+                             "access_token": config.IG_ACCESS_TOKEN}, timeout=60)
+    data = r.json()
+    if "access_token" not in data:
+        raise RuntimeError(f"Не удалось продлить токен: {data}")
+    return data["access_token"]
+
+
+def publish_reel(video: bytes, caption: str) -> str:
+    """Публикует рилс: загружает видео напрямую в Instagram (без публичной ссылки)."""
+    if config.DRY_RUN:
+        print(f"[DRY_RUN instagram] рилс {len(video) // 1024} КБ:\n{caption[:200]}")
+        return "dry-run"
+    uid = user_id()
+    c = _req("POST", f"{uid}/media", media_type="REELS", upload_type="resumable",
+             caption=caption, share_to_feed="true")
+    # Instagram возвращает точный адрес загрузки в поле uri
+    upload_url = c.get("uri") or f"https://rupload.facebook.com/ig-api-upload/{config.IG_API_VERSION}/{c['id']}"
+    r = requests.post(
+        upload_url,
+        headers={"Authorization": f"OAuth {config.IG_ACCESS_TOKEN}",
+                 "offset": "0", "file_size": str(len(video))},
+        data=video, timeout=600)
+    if r.status_code != 200:
+        raise RuntimeError(f"Загрузка видео: {r.status_code} {r.text[:300]}")
+    _wait_ready(c["id"], timeout_s=900)  # видео обрабатывается дольше
+    return _req("POST", f"{uid}/media_publish", creation_id=c["id"])["id"]
