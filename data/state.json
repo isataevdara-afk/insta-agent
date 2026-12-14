@@ -155,5 +155,6 @@
   ],
   "pending_video": null,
   "awaiting_caption": false,
-  "carousel_variant": "стандарт"
+  "carousel_variant": "стандарт",
+  "last_auto_week": "2026-W51"
 }
