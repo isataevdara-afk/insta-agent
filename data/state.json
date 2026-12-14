@@ -40,7 +40,6 @@
       ],
       "publish_at": "2026-12-15T14:00:00+00:00",
       "version": 2,
-      "fresh": true,
       "images": [
         "media/20261214-1-v2/01.jpg",
         "media/20261214-1-v2/02.jpg",
@@ -95,11 +94,11 @@
         "media/20261214-2-v1/06.jpg"
       ],
       "publish_at": "2026-12-14T05:54:01.779115+00:00",
-      "status": "approved",
-      "fails": 2
+      "status": "review",
+      "fails": 0
     }
   },
-  "telegram_offset": 416669997,
+  "telegram_offset": 416669998,
   "awaiting_comment": null,
   "history_titles": [
     "Как мы убрали 50 Google Таблиц и ускорили отдел на 30%",
