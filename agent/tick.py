@@ -13,60 +13,69 @@ def handle_updates(state: dict) -> None:
     updates = telegram.get_updates(state["telegram_offset"])
     for u in updates:
         state["telegram_offset"] = u["update_id"] + 1
+        try:
+            handle_one(state, u)
+        except Exception as e:
+            try:
+                telegram.send_text(f"⚠️ Ошибка при обработке команды: {e}")
+            except Exception:
+                pass
 
-        if "callback_query" in u:
-            cb = u["callback_query"]
-            if not telegram.is_owner(cb["message"]["chat"]["id"]):
-                continue
-            action, post_id = cb["data"].split(":", 1)
-            if action == "pick":
-                telegram.answer_callback(cb["id"])
-                handle_pick(state, post_id)
-                continue
-            post = state["posts"].get(post_id)
-            if not post:
-                telegram.answer_callback(cb["id"], "Пост не найден")
-                continue
-            if action == "ok":
-                post["status"] = "approved"
-                telegram.answer_callback(cb["id"], "Одобрено")
-                telegram.send_text(f"✅ {post_id} одобрен, выйдет {st.fmt_local(post['publish_at'])}.")
-            elif action == "now":
-                post["status"] = "approved"
-                post["publish_at"] = st.utc_now().isoformat()
-                telegram.answer_callback(cb["id"], "Публикую")
-            elif action == "del":
-                post["status"] = "deleted"
-                telegram.answer_callback(cb["id"], "Удалено")
-                telegram.send_text(f"🗑 {post_id} удалён.")
-            elif action == "redo":
-                state["awaiting_comment"] = post_id
-                telegram.answer_callback(cb["id"])
-                telegram.send_text(f"✏️ Напиши одним сообщением, что изменить в {post_id}.")
 
-        elif "message" in u:
-            msg = u["message"]
-            if not telegram.is_owner(msg["chat"]["id"]):
-                continue
-            text = (msg.get("text") or "").strip()
-            if text in ("/start", "/help"):
-                telegram.send_text(HELP)
-            elif text == "/plan":
-                telegram.send_text("⏳ Готовлю контент на неделю, это займёт пару минут…")
-                content.generate_week(state)
-            elif text == "/queue":
-                telegram.send_text(queue_text(state))
-            elif _video_of(msg):
-                handle_video(state, _video_of(msg))
-            elif text and state.get("awaiting_caption") and state.get("pending_video"):
-                state["awaiting_caption"] = False
-                video, state["pending_video"] = state["pending_video"], None
-                content.create_reel(state, video, text, title="Своё видео")
-            elif text and state.get("awaiting_comment"):
-                post_id = state["awaiting_comment"]
-                state["awaiting_comment"] = None
-                telegram.send_text(f"⏳ Переделываю {post_id}…")
-                content.redo(state, post_id, text)
+def handle_one(state: dict, u: dict) -> None:
+    if "callback_query" in u:
+        cb = u["callback_query"]
+        if not telegram.is_owner(cb["message"]["chat"]["id"]):
+            return
+        action, post_id = cb["data"].split(":", 1)
+        if action == "pick":
+            telegram.answer_callback(cb["id"])
+            handle_pick(state, post_id)
+            return
+        post = state["posts"].get(post_id)
+        if not post:
+            telegram.answer_callback(cb["id"], "Пост не найден")
+            return
+        if action == "ok":
+            post["status"] = "approved"
+            telegram.answer_callback(cb["id"], "Одобрено")
+            telegram.send_text(f"✅ {post_id} одобрен, выйдет {st.fmt_local(post['publish_at'])}.")
+        elif action == "now":
+            post["status"] = "approved"
+            post["publish_at"] = st.utc_now().isoformat()
+            telegram.answer_callback(cb["id"], "Публикую")
+        elif action == "del":
+            post["status"] = "deleted"
+            telegram.answer_callback(cb["id"], "Удалено")
+            telegram.send_text(f"🗑 {post_id} удалён.")
+        elif action == "redo":
+            state["awaiting_comment"] = post_id
+            telegram.answer_callback(cb["id"])
+            telegram.send_text(f"✏️ Напиши одним сообщением, что изменить в {post_id}.")
+
+    elif "message" in u:
+        msg = u["message"]
+        if not telegram.is_owner(msg["chat"]["id"]):
+            return
+        text = (msg.get("text") or "").strip()
+        if text in ("/start", "/help"):
+            telegram.send_text(HELP)
+        elif text == "/plan":
+            telegram.send_text("⏳ Готовлю контент на неделю, это займёт пару минут…")
+            content.generate_week(state)
+        elif text == "/queue":
+            telegram.send_text(queue_text(state))
+        elif _video_of(msg):
+            handle_video(state, _video_of(msg))
+        elif text and state.get("awaiting_caption") and state.get("pending_video"):
+            state["awaiting_caption"] = False
+            video, state["pending_video"] = state["pending_video"], None
+            content.create_reel(state, video, text, title="Своё видео")
+        elif text and state.get("awaiting_comment"):
+            post_id = state["awaiting_comment"]
+            state["awaiting_comment"] = None
+            telegram.send_text(f"⏳ Переделываю {post_id}…")
+            content.redo(state, post_id, text)
 
 
 def _video_of(msg: dict):

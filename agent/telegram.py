@@ -1,5 +1,6 @@
 """Минимальный клиент Telegram Bot API."""
 import json
+import time
 
 import requests
 
@@ -12,8 +13,17 @@ def _call(method: str, data=None, files=None):
     if config.DRY_RUN:
         print(f"[DRY_RUN telegram] {method}: {json.dumps(data, ensure_ascii=False)[:300]}")
         return {"result": [] if method == "getUpdates" else {"message_id": 0}}
-    r = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN, method=method),
-                      data=data, files=files, timeout=60)
+    for attempt in range(4):
+        try:
+            for f in (files or {}).values():
+                f.seek(0)
+            r = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN, method=method),
+                              data=data, files=files, timeout=60)
+            break
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == 3:
+                raise
+            time.sleep(5 * (attempt + 1))  # обрыв связи — пробуем ещё раз
     res = r.json()
     if not res.get("ok"):
         raise RuntimeError(f"Telegram {method}: {res}")

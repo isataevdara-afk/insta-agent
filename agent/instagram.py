@@ -13,8 +13,17 @@ def _url(path: str) -> str:
 
 def _req(method: str, path: str, **params):
     params["access_token"] = config.IG_ACCESS_TOKEN
-    r = requests.request(method, _url(path), params=params if method == "GET" else None,
-                         data=params if method == "POST" else None, timeout=120)
+    # media_publish не повторяем — иначе можно опубликовать пост дважды
+    tries = 1 if path.endswith("media_publish") else 4
+    for attempt in range(tries):
+        try:
+            r = requests.request(method, _url(path), params=params if method == "GET" else None,
+                                 data=params if method == "POST" else None, timeout=120)
+            break
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == tries - 1:
+                raise
+            time.sleep(5 * (attempt + 1))
     data = r.json()
     if "error" in data:
         raise RuntimeError(f"Instagram API: {data['error'].get('message')}")
