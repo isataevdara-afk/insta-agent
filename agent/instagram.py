@@ -34,7 +34,24 @@ def _host() -> str:
     return _host_cache["host"]
 
 
-def diagnose() -> str:
+def _try_container(url: str) -> str:
+    """Создаёт фото-контейнер БЕЗ публикации (он сам исчезнет через сутки)."""
+    try:
+        r = requests.post(f"https://{_host()}/{config.IG_API_VERSION}/{user_id()}/media",
+                          data={"image_url": url, "access_token": config.IG_ACCESS_TOKEN},
+                          timeout=120).json()
+        if "error" in r:
+            e = r["error"]
+            return f"❌ {e.get('message')} [code={e.get('code')}, subcode={e.get('error_subcode')}]"
+        return "✅ Instagram принял картинку"
+    except Exception as ex:
+        return f"❌ {ex}"
+
+
+TEST_IMAGE = "https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg"
+
+
+def diagnose(sample_rel: str | None = None) -> str:
     """Текст для команды /check: что отвечает Instagram, без секретов."""
     lines = [f"ID аккаунта: {config.IG_USER_ID or 'не задан'}",
              f"Токен: начинается с {config.IG_ACCESS_TOKEN[:3] or '—'}, длина {len(config.IG_ACCESS_TOKEN)}"]
@@ -49,6 +66,12 @@ def diagnose() -> str:
         lines.append(f"Лимит публикаций ({host}): {r.get('data') or r.get('error', {}).get('message')}")
     except Exception as ex:
         lines.append(f"Лимит публикаций: ошибка {ex}")
+    lines.append("\nТест загрузки (без публикации):")
+    lines.append(f"• картинка Википедии: {_try_container(TEST_IMAGE)}")
+    if sample_rel and config.GITHUB_REPOSITORY:
+        lines.append(f"• наша картинка с GitHub: {_try_container(config.public_url(sample_rel))}")
+        cdn = f"https://cdn.jsdelivr.net/gh/{config.GITHUB_REPOSITORY}@{config.GITHUB_BRANCH}/{sample_rel}"
+        lines.append(f"• наша картинка через CDN: {_try_container(cdn)}")
     return "\n".join(lines)
 
 

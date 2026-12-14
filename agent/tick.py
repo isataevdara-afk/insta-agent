@@ -65,7 +65,8 @@ def handle_one(state: dict, u: dict) -> None:
             content.generate_week(state)
         elif text == "/check":
             from . import instagram
-            telegram.send_text("🔎 Проверка Instagram:\n" + instagram.diagnose())
+            sample = next((p["images"][0] for p in state["posts"].values() if p.get("images")), None)
+            telegram.send_text("🔎 Проверка Instagram:\n" + instagram.diagnose(sample))
         elif text == "/queue":
             telegram.send_text(queue_text(state))
         elif _video_of(msg):
