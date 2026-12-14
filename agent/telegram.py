@@ -20,8 +20,8 @@ def _call(method: str, data=None, files=None):
     return res
 
 
-def send_text(text: str, buttons=None):
-    data = {"chat_id": config.TELEGRAM_CHAT_ID, "text": text[:4096],
+def send_text(text: str, buttons=None, chat_id=None):
+    data = {"chat_id": chat_id or config.TELEGRAM_CHAT_ID, "text": text[:4096],
             "disable_web_page_preview": "true"}
     if buttons:
         data["reply_markup"] = json.dumps({"inline_keyboard": buttons})
@@ -56,7 +56,16 @@ def answer_callback(cb_id: str, text: str = ""):
 
 
 def is_owner(chat_id) -> bool:
-    return str(chat_id) == str(config.TELEGRAM_CHAT_ID)
+    if str(chat_id) == str(config.TELEGRAM_CHAT_ID).strip():
+        return True
+    # Чужому (или неверно настроенному) чату — подсказка с его ID, чтобы проверить секрет
+    try:
+        send_text(f"Этот бот приватный. Ваш chat ID: {chat_id}\n"
+                  "Если это ваш бот — впишите это число в секрет TELEGRAM_CHAT_ID.",
+                  chat_id=chat_id)
+    except Exception:
+        pass
+    return False
 
 
 MAX_DOWNLOAD = 20 * 1024 * 1024  # Telegram Bot API отдаёт ботам файлы до 20 МБ
