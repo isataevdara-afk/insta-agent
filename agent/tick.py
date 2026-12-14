@@ -6,7 +6,7 @@ from datetime import datetime
 from . import config, content, instagram, state as st, telegram
 
 HELP = ("Пришли видео — опубликую как рилс после одобрения.\n\nКоманды:\n/plan — сгенерировать контент на неделю сейчас\n"
-        "/queue — что в очереди\n/help — эта подсказка")
+        "/queue — что в очереди\n/check — проверить доступ к Instagram\n/help — эта подсказка")
 
 
 def handle_updates(state: dict) -> None:
@@ -63,6 +63,9 @@ def handle_one(state: dict, u: dict) -> None:
         elif text == "/plan":
             telegram.send_text("⏳ Готовлю контент на неделю, это займёт пару минут…")
             content.generate_week(state)
+        elif text == "/check":
+            from . import instagram
+            telegram.send_text("🔎 Проверка Instagram:\n" + instagram.diagnose())
         elif text == "/queue":
             telegram.send_text(queue_text(state))
         elif _video_of(msg):
@@ -146,9 +149,12 @@ def publish_due(state: dict) -> None:
             telegram.send_text(f"🎉 Опубликовано: {p['title']}")
         except Exception as e:
             p["fails"] = p.get("fails", 0) + 1
-            if p["fails"] >= 3:
-                p["status"] = "failed"
             telegram.send_text(f"⚠️ Не удалось опубликовать {pid} (попытка {p['fails']}): {e}")
+            if p["fails"] >= 3:
+                # три неудачи подряд — возвращаем на проверку, чтобы можно было повторить кнопкой
+                p["fails"] = 0
+                telegram.send_text(f"Пост {pid} вернул на проверку — нажми «Сейчас», когда починим.")
+                content.send_for_review(state, pid)
 
 
 def main():

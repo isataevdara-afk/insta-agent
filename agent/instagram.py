@@ -7,8 +7,53 @@ import requests
 from . import config
 
 
+HOSTS = ["graph.facebook.com", "graph.instagram.com"]
+_host_cache = {}
+
+
+def _probe(host: str) -> str:
+    """Проверяет, отвечает ли аккаунт через этот адрес API. Возвращает '' или текст ошибки."""
+    try:
+        r = requests.get(f"https://{host}/{config.IG_API_VERSION}/{config.IG_USER_ID or 'me'}",
+                         params={"fields": "username", "access_token": config.IG_ACCESS_TOKEN},
+                         timeout=60)
+        d = r.json()
+        if "error" in d:
+            e = d["error"]
+            return f"{e.get('message')} [code={e.get('code')}, subcode={e.get('error_subcode')}]"
+        return ""
+    except Exception as ex:
+        return str(ex)
+
+
+def _host() -> str:
+    """Выбирает рабочий адрес API: сначала тот, что подходит токену, потом второй."""
+    if "host" not in _host_cache:
+        order = [config.IG_API_HOST] + [h for h in HOSTS if h != config.IG_API_HOST]
+        _host_cache["host"] = next((h for h in order if not _probe(h)), config.IG_API_HOST)
+    return _host_cache["host"]
+
+
+def diagnose() -> str:
+    """Текст для команды /check: что отвечает Instagram, без секретов."""
+    lines = [f"ID аккаунта: {config.IG_USER_ID or 'не задан'}",
+             f"Токен: начинается с {config.IG_ACCESS_TOKEN[:3] or '—'}, длина {len(config.IG_ACCESS_TOKEN)}"]
+    for h in HOSTS:
+        err = _probe(h)
+        lines.append(f"{h}: {'✅ доступ есть' if not err else '❌ ' + err}")
+    try:
+        host = _host()
+        r = requests.get(f"https://{host}/{config.IG_API_VERSION}/{user_id()}/content_publishing_limit",
+                         params={"fields": "quota_usage,config", "access_token": config.IG_ACCESS_TOKEN},
+                         timeout=60).json()
+        lines.append(f"Лимит публикаций ({host}): {r.get('data') or r.get('error', {}).get('message')}")
+    except Exception as ex:
+        lines.append(f"Лимит публикаций: ошибка {ex}")
+    return "\n".join(lines)
+
+
 def _url(path: str) -> str:
-    return f"https://{config.IG_API_HOST}/{config.IG_API_VERSION}/{path}"
+    return f"https://{_host()}/{config.IG_API_VERSION}/{path}"
 
 
 def _req(method: str, path: str, **params):
