@@ -93,12 +93,13 @@
         "media/20261214-2-v1/05.jpg",
         "media/20261214-2-v1/06.jpg"
       ],
-      "publish_at": "2026-12-14T05:54:01.779115+00:00",
-      "status": "review",
-      "fails": 0
+      "publish_at": "2026-12-14T06:20:17.765717+00:00",
+      "status": "published",
+      "fails": 0,
+      "media_id": "18353780626271364"
     }
   },
-  "telegram_offset": 416669999,
+  "telegram_offset": 416670000,
   "awaiting_comment": null,
   "history_titles": [
     "Как мы убрали 50 Google Таблиц и ускорили отдел на 30%",
@@ -153,5 +154,6 @@
     }
   ],
   "pending_video": null,
-  "awaiting_caption": false
+  "awaiting_caption": false,
+  "carousel_variant": "стандарт"
 }
