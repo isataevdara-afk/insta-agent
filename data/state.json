@@ -93,12 +93,13 @@
         "media/20261214-2-v1/05.jpg",
         "media/20261214-2-v1/06.jpg"
       ],
-      "publish_at": "2026-12-17T14:00:00+00:00",
-      "status": "review"
+      "publish_at": "2026-12-14T05:54:01.779115+00:00",
+      "status": "approved",
+      "fails": 1
     }
   },
-  "telegram_offset": 416669992,
-  "awaiting_comment": null,
+  "telegram_offset": 416669996,
+  "awaiting_comment": "20261214-1",
   "history_titles": [
     "Как мы убрали 50 Google Таблиц и ускорили отдел на 30%",
     "3 признака, что ваш бизнес перерос Google Таблицы",
