@@ -26,7 +26,12 @@ def _req(method: str, path: str, **params):
             time.sleep(5 * (attempt + 1))
     data = r.json()
     if "error" in data:
-        raise RuntimeError(f"Instagram API: {data['error'].get('message')}")
+        e = data["error"]
+        details = ", ".join(f"{k}={e[k]}" for k in ("code", "error_subcode", "type") if k in e)
+        user_msg = e.get("error_user_title") or e.get("error_user_msg") or ""
+        what = "публикация" if path.endswith("media_publish") else (
+            "загрузка медиа" if path.endswith("/media") else f"запрос {path.split('/')[-1]}")
+        raise RuntimeError(f"Instagram API ({what}): {e.get('message')} [{details}] {user_msg}".strip())
     return data
 
 
