@@ -144,7 +144,9 @@ def publish_due(state: dict) -> None:
                 media_id = instagram.publish_reel(video, content.build_caption(p))
             else:
                 urls = [config.public_url(rel) for rel in p["images"]]
-                media_id = instagram.publish_carousel(urls, content.build_caption(p))
+                media_id, variant = instagram.publish_carousel(
+                    urls, content.build_caption(p), preferred=state.get("carousel_variant"))
+                state["carousel_variant"] = variant  # запоминаем рабочий способ
             p["status"] = "published"
             p["media_id"] = media_id
             telegram.send_text(f"🎉 Опубликовано: {p['title']}")

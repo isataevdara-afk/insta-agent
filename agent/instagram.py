@@ -75,17 +75,17 @@ def diagnose(sample_rel: str | None = None) -> str:
     return "\n".join(lines)
 
 
-def _url(path: str) -> str:
-    return f"https://{_host()}/{config.IG_API_VERSION}/{path}"
+def _url(path: str, version: str | None = None) -> str:
+    return f"https://{_host()}/{version or config.IG_API_VERSION}/{path}"
 
 
-def _req(method: str, path: str, **params):
+def _req(method: str, path: str, _version: str | None = None, **params):
     params["access_token"] = config.IG_ACCESS_TOKEN
     # media_publish не повторяем — иначе можно опубликовать пост дважды
     tries = 1 if path.endswith("media_publish") else 4
     for attempt in range(tries):
         try:
-            r = requests.request(method, _url(path), params=params if method == "GET" else None,
+            r = requests.request(method, _url(path, _version), params=params if method == "GET" else None,
                                  data=params if method == "POST" else None, timeout=120)
             break
         except (requests.ConnectionError, requests.Timeout):
@@ -121,22 +121,48 @@ def _wait_ready(container_id: str, timeout_s: int = 300):
     raise RuntimeError("Instagram слишком долго обрабатывает медиа")
 
 
-def publish_carousel(image_urls: list[str], caption: str) -> str:
-    """Публикует карусель (2–10 JPEG по публичным ссылкам). Возвращает id поста."""
+# Варианты создания элементов карусели: API Meta на разных аккаунтах принимает разные
+CAROUSEL_VARIANTS = [
+    {"name": "стандарт", "version": None, "extra": {}},
+    {"name": "с типом IMAGE", "version": None, "extra": {"media_type": "IMAGE"}},
+    {"name": "v21 стандарт", "version": "v21.0", "extra": {}},
+    {"name": "v21 с типом IMAGE", "version": "v21.0", "extra": {"media_type": "IMAGE"}},
+]
+
+
+def _child(uid: str, url: str, variant: dict) -> str:
+    return _req("POST", f"{uid}/media", _version=variant["version"], image_url=url,
+                is_carousel_item="true", **variant["extra"])["id"]
+
+
+def publish_carousel(image_urls: list[str], caption: str, preferred: str | None = None) -> tuple[str, str]:
+    """Публикует карусель (2–10 JPEG по публичным ссылкам).
+    Возвращает (id поста, название сработавшего варианта)."""
     if config.DRY_RUN:
         print(f"[DRY_RUN instagram] карусель из {len(image_urls)} фото:\n{caption[:200]}")
-        return "dry-run"
+        return "dry-run", "dry-run"
     uid = user_id()
-    children = []
-    for u in image_urls[:10]:
-        c = _req("POST", f"{uid}/media", image_url=u, is_carousel_item="true")
-        children.append(c["id"])
+    urls = image_urls[:10]
+    variants = sorted(CAROUSEL_VARIANTS, key=lambda v: v["name"] != preferred)
+    errors, variant, first = [], None, None
+    for v in variants:
+        try:
+            first = _child(uid, urls[0], v)
+            variant = v
+            break
+        except RuntimeError as e:
+            errors.append(f"{v['name']}: {e}")
+    if not variant:
+        raise RuntimeError("ни один вариант карусели не прошёл:\n" + "\n".join(errors))
+    children = [first] + [_child(uid, u, variant) for u in urls[1:]]
     for c in children:
         _wait_ready(c)
-    container = _req("POST", f"{uid}/media", media_type="CAROUSEL",
+    container = _req("POST", f"{uid}/media", _version=variant["version"], media_type="CAROUSEL",
                      children=",".join(children), caption=caption)
     _wait_ready(container["id"])
-    return _req("POST", f"{uid}/media_publish", creation_id=container["id"])["id"]
+    media_id = _req("POST", f"{uid}/media_publish", _version=variant["version"],
+                    creation_id=container["id"])["id"]
+    return media_id, variant["name"]
 
 
 def refresh_token() -> str:
