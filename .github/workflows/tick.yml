@@ -2,7 +2,7 @@ name: Проверка кнопок и публикация
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/15 * * * *"   # каждые 15 минут (GitHub может задерживать запуск на несколько минут)
   workflow_dispatch:
 
 concurrency:
@@ -15,6 +15,8 @@ permissions:
 jobs:
   tick:
     runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -44,5 +46,7 @@ jobs:
         run: |
           git config user.name "insta-agent"
           git config user.email "insta-agent@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet || (git commit -m "agent: tick" && git pull --rebase && git push)
+          git rm -r -q --cached --ignore-unmatch agent/__pycache__
+          mkdir -p data media
+          git add data media
+          git diff --cached --quiet || (git commit -m "agent: tick" && (git pull --rebase || (git rebase --abort; exit 1)) && git push)
