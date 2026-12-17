@@ -7,7 +7,7 @@ from datetime import datetime
 from . import config, content, instagram, state as st, telegram
 
 HELP = ("Пришли видео — опубликую как рилс после одобрения.\n\nКоманды:\n/plan — сгенерировать контент на неделю сейчас\n"
-        "/queue — что в очереди\n/check — проверить доступ к Instagram\n/help — эта подсказка")
+        "/queue — что в очереди\n/publish — опубликовать ближайший пост сейчас\n/check — проверить доступ к Instagram\n/help — эта подсказка")
 
 
 def handle_updates(state: dict) -> None:
@@ -68,6 +68,18 @@ def handle_one(state: dict, u: dict) -> None:
             from . import instagram
             sample = next((p["images"][0] for p in state["posts"].values() if p.get("images")), None)
             telegram.send_text("🔎 Проверка Instagram:\n" + instagram.diagnose(sample))
+        elif text == "/publish":
+            pend = [(pid, pp) for pid, pp in sorted(state["posts"].items())
+                    if pp["status"] in ("review", "approved")]
+            if not pend:
+                telegram.send_text("Нет постов, ожидающих публикации. /plan — подготовить новые.")
+            else:
+                pid, pp = pend[0]
+                pp["status"] = "approved"
+                pp["publish_at"] = st.utc_now().isoformat()
+                pp["fails"] = 0
+                telegram.send_text(f"🚀 Публикую «{pp['title'][:50]}»…")
+                publish_due(state)
         elif text == "/queue":
             telegram.send_text(queue_text(state))
         elif _video_of(msg):
