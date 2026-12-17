@@ -38,7 +38,7 @@
         "googleтаблицы",
         "оптимизацияпроцессов"
       ],
-      "publish_at": "2026-12-15T14:00:00+00:00",
+      "publish_at": "2026-12-17T06:45:57.759039+00:00",
       "version": 2,
       "images": [
         "media/20261214-1-v2/01.jpg",
@@ -49,7 +49,9 @@
         "media/20261214-1-v2/06.jpg",
         "media/20261214-1-v2/07.jpg"
       ],
-      "status": "review"
+      "status": "published",
+      "fails": 0,
+      "media_id": "18205421464381394"
     },
     "20261214-2": {
       "rubric": "Инструменты и ИИ",
@@ -99,7 +101,7 @@
       "media_id": "18353780626271364"
     }
   },
-  "telegram_offset": 416670000,
+  "telegram_offset": 416670003,
   "awaiting_comment": null,
   "history_titles": [
     "Как мы убрали 50 Google Таблиц и ускорили отдел на 30%",
