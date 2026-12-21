@@ -181,8 +181,12 @@ def weekly_plan(state: dict) -> None:
     if "last_auto_week" not in state:
         state["last_auto_week"] = week  # первый запуск: текущую неделю не трогаем, контент уже есть
         return
-    if now.weekday() != day or now.hour < hour or state.get("last_auto_week") == week:
-        return
+    if state.get("last_auto_week") == week:
+        return  # на эту неделю контент уже сделан
+    if now.weekday() == day and now.hour < hour:
+        return  # понедельник, но ещё слишком рано — ждём PLAN_HOUR
+    # Новая неделя наступила и момент настал: пн после PLAN_HOUR, а если утро проспали — любой
+    # следующий день недели. Пакет всё равно выйдет один раз за неделю.
     state["last_auto_week"] = week
     try:
         content.generate_week(state)
