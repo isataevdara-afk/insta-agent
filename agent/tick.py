@@ -80,6 +80,17 @@ def handle_one(state: dict, u: dict) -> None:
                 pp["fails"] = 0
                 telegram.send_text(f"🚀 Публикую «{pp['title'][:50]}»…")
                 publish_due(state)
+        elif text == "/review":
+            pend = [pid for pid, pp in sorted(state["posts"].items()) if pp["status"] == "review"]
+            if not pend:
+                telegram.send_text("Нет черновиков на проверке. /plan — подготовить новые.")
+            else:
+                telegram.send_text(f"Присылаю черновики на проверку ({len(pend)} шт.)…")
+                for pid in pend:
+                    try:
+                        content.send_for_review(state, pid)
+                    except Exception as e:
+                        telegram.send_text(f"⚠️ Не удалось прислать {pid}: {e}")
         elif text == "/queue":
             telegram.send_text(queue_text(state))
         elif _video_of(msg):
