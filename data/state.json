@@ -143,8 +143,10 @@
         "media/20261221-1-v1/05.jpg",
         "media/20261221-1-v1/06.jpg"
       ],
-      "publish_at": "2026-12-29T14:00:00+00:00",
-      "status": "review"
+      "publish_at": "2026-12-23T04:11:05.304065+00:00",
+      "status": "published",
+      "fails": 0,
+      "media_id": "18139544593766768"
     },
     "20261221-2": {
       "rubric": "Инструменты и ИИ",
@@ -193,7 +195,7 @@
       "status": "review"
     }
   },
-  "telegram_offset": 416670006,
+  "telegram_offset": 416670009,
   "awaiting_comment": null,
   "history_titles": [
     "Как мы убрали 50 Google Таблиц и ускорили отдел на 30%",
