@@ -93,22 +93,77 @@ def send_for_review(state: dict, post_id: str) -> None:
     p["status"] = "review"
 
 
-def generate_week(state: dict, n_carousels: int = 2, n_reels: int = 3) -> None:
-    history = ", ".join(state["history_titles"][-40:]) or "пока нет"
-    plan = llm.ask_json(_system(), WEEK_PROMPT.format(
-        history=history, n_carousels=n_carousels, n_reels=n_reels))
+ONE_CAROUSEL_PROMPT = """Подготовь ОДИН пост-карусель для Instagram.
 
-    slots = st.next_slots(len(plan.get("carousels", [])), taken=taken_slots(state))
+Рубрика на этот раз: {rubric}
+Темы, которые уже были (не повторяй их и не делай похожие): {history}
+
+Верни JSON строго такого вида:
+{{
+  "rubric": "короткое название рубрики, 1-3 слова",
+  "title": "заголовок обложки, до 70 символов, цепляющий",
+  "slides": [ {{"heading": "до 50 символов", "body": "2-4 коротких предложения, до 280 символов"}} ],
+  "cta": "текст последнего слайда, до 120 символов",
+  "caption": "подпись к посту 600-1200 символов, с абзацами, в конце вопрос к аудитории",
+  "hashtags": ["8-12 хэштегов без #, на русском и английском, включая казахстанские"]
+}}
+slides: от 4 до 6 штук."""
+
+REELS_PROMPT = """Подготовь {n_reels} сценария рилс для Instagram (съёмка с лицом, 30-45 секунд) и 5 идей для сторис.
+
+Темы, которые уже были (не повторяй): {history}
+
+Верни JSON строго такого вида:
+{{
+  "reels": [
+    {{
+      "title": "о чём ролик",
+      "hook": "первая фраза, 2 секунды, цепляет",
+      "script": "полный текст, который автор говорит в камеру",
+      "on_screen": "текст на экране по ходу ролика",
+      "caption": "подпись 200-500 символов + призыв",
+      "hashtags": ["5-10 хэштегов без #"]
+    }}
+  ],
+  "stories": ["5 идей для сторис, одной строкой каждая"]
+}}"""
+
+
+def generate_week(state: dict, n_carousels: int = 2, n_reels: int = 3) -> None:
     stamp = st.local_now().strftime("%Y%m%d")
-    for i, post in enumerate(plan.get("carousels", [])[:n_carousels]):
+    rubrics = ["Было → стало (разбор процесса или кейса)",
+               "Инструменты и ИИ (конкретный приём для Google Таблиц/Excel)",
+               "Системное мышление (операционка, процессы)",
+               "Закулисье (как работаю, ошибки, путь)"]
+    made = 0
+    # Каждую карусель генерируем отдельным небольшим запросом и сразу шлём на проверку:
+    # если один запрос упадёт по таймауту, остальные и уже готовые посты не теряются.
+    for i in range(n_carousels):
+        history = ", ".join(state["history_titles"][-40:]) or "пока нет"
+        try:
+            post = llm.ask_json(_system(), ONE_CAROUSEL_PROMPT.format(
+                rubric=rubrics[i % len(rubrics)], history=history))
+        except Exception as e:
+            telegram.send_text(f"⚠️ Пост {i + 1} из {n_carousels} не сгенерировался ({e}). "
+                               "Остальное продолжаю, этот добери командой /plan позже.")
+            continue
         post_id = f"{stamp}-{i + 1}"
         post["images"] = _render(post_id, post)
-        post["publish_at"] = slots[i] if i < len(slots) else st.next_slots(1)[0]
+        post["publish_at"] = st.next_slots(1, taken=taken_slots(state))[0]
         post["status"] = "draft"
         state["posts"][post_id] = post
-        state["history_titles"].append(post["title"])
+        state["history_titles"].append(post.get("title", ""))
         send_for_review(state, post_id)
+        made += 1
 
+    # Рилсы и сторис — отдельным запросом
+    history = ", ".join(state["history_titles"][-40:]) or "пока нет"
+    try:
+        plan = llm.ask_json(_system(), REELS_PROMPT.format(n_reels=n_reels, history=history))
+    except Exception as e:
+        telegram.send_text(f"⚠️ Сценарии рилс не сгенерировались ({e}). "
+                           f"Карусели готовы ({made}). Рилсы добери командой /plan позже.")
+        return
     reels = plan.get("reels", [])
     state["reels_plan"] = reels
     if reels:

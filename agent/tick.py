@@ -196,13 +196,21 @@ def weekly_plan(state: dict) -> None:
         return  # на эту неделю контент уже сделан
     if now.weekday() == day and now.hour < hour:
         return  # понедельник, но ещё слишком рано — ждём PLAN_HOUR
-    # Новая неделя наступила и момент настал: пн после PLAN_HOUR, а если утро проспали — любой
-    # следующий день недели. Пакет всё равно выйдет один раз за неделю.
-    state["last_auto_week"] = week
+    # Если недавняя попытка упала — не долбим каждые 15 минут, ждём 2 часа
+    retry_after = state.get("plan_retry_after")
+    if retry_after and st.utc_now().isoformat() < retry_after:
+        return
+    # Новая неделя наступила и момент настал. Неделю помечаем сделанной ТОЛЬКО после успеха,
+    # иначе сбой генерации (таймаут ИИ) навсегда оставил бы неделю без контента.
+    from datetime import timedelta
     try:
         content.generate_week(state)
+        state["last_auto_week"] = week
+        state["plan_retry_after"] = None
     except Exception as e:
-        telegram.send_text(f"⚠️ Не получилось подготовить контент на неделю: {e}\nНапиши /plan, чтобы попробовать ещё раз.")
+        state["plan_retry_after"] = (st.utc_now() + timedelta(hours=2)).isoformat()
+        telegram.send_text(f"⚠️ Не получилось подготовить контент на неделю: {e}\n"
+                           "Попробую сам через пару часов. Или напиши /plan, чтобы повторить сейчас.")
 
 
 def main():
